@@ -1,6 +1,6 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react"
-import { Excalidraw, THEME } from "@excalidraw/excalidraw"
+import { CaptureUpdateAction, Excalidraw, THEME } from "@excalidraw/excalidraw"
 import "@excalidraw/excalidraw/index.css"
 import { Button } from "@/components/ui/button"
 import { Menu, Sun, Moon, Share2 } from "lucide-react"
@@ -127,8 +127,12 @@ export default function ExcalidrawEditor({ project, onProjectChange, onNewProjec
         setCurrentAppState(mergedAppState);
 
         // If API already initialized, push immediately; otherwise store for API init effect
-        if (excalidrawAPI && hasInitialized.current) {
-          excalidrawAPI.updateScene({ elements: mergedElements, appState: mergedAppState });
+        if (excalidrawAPI && !excalidrawAPI.isDestroyed && hasInitialized.current) {
+          excalidrawAPI.updateScene({
+            elements: mergedElements,
+            appState: mergedAppState,
+            captureUpdate: CaptureUpdateAction.NEVER,
+          });
           const fileValues = Object.values(mergedFiles);
           if (fileValues.length > 0) {
             excalidrawAPI.addFiles(fileValues);
@@ -152,11 +156,15 @@ export default function ExcalidrawEditor({ project, onProjectChange, onNewProjec
   // Set up the excalidraw API and mark as initialized
   // If server data arrived before API was ready, push it now
   useEffect(() => {
-    if (excalidrawAPI) {
+    if (excalidrawAPI && !excalidrawAPI.isDestroyed) {
       hasInitialized.current = true
       if (pendingServerData.current) {
         const { elements, appState, files } = pendingServerData.current;
-        excalidrawAPI.updateScene({ elements, appState });
+        excalidrawAPI.updateScene({
+          elements,
+          appState,
+          captureUpdate: CaptureUpdateAction.NEVER,
+        });
         const fileValues = Object.values(files);
         if (fileValues.length > 0) {
           excalidrawAPI.addFiles(fileValues);
@@ -174,7 +182,7 @@ export default function ExcalidrawEditor({ project, onProjectChange, onNewProjec
       const hash = window.location.hash
       const addLibraryMatch = hash.match(/[#&]addLibrary=([^&]+)/)
       
-      if (addLibraryMatch && excalidrawAPI && hasInitialized.current) {
+      if (addLibraryMatch && excalidrawAPI && !excalidrawAPI.isDestroyed && hasInitialized.current) {
         const libraryURL = decodeURIComponent(addLibraryMatch[1])
         
         try {
@@ -216,7 +224,7 @@ export default function ExcalidrawEditor({ project, onProjectChange, onNewProjec
     }
 
     // Only run this once when the API becomes available
-    if (excalidrawAPI && hasInitialized.current) {
+    if (excalidrawAPI && !excalidrawAPI.isDestroyed && hasInitialized.current) {
       handleLibraryFromHash()
     }
   }, [excalidrawAPI, hasInitialized.current, toast, project.shortId])
@@ -309,7 +317,7 @@ export default function ExcalidrawEditor({ project, onProjectChange, onNewProjec
     //       </p>
     //     )}
       UIOptions={{canvasActions:{toggleTheme:false,}}}
-      excalidrawAPI={(api) => setExcalidrawAPI(api)}
+      onExcalidrawAPI={(api) => setExcalidrawAPI(api)}
       initialData={initialData}
       theme={excalidrawTheme}
       name={project.name}
